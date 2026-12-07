@@ -1,281 +1,594 @@
+<?php
+
+// SESSION SETTINGS
+session_set_cookie_params(0, "/");
+session_start();
+
+$view = $_GET['view'] ?? 'form';
+$message = '';
+
+function clean($value) {
+    return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
+}
+
+// ===============================
+// UPDATE SESSION
+// ===============================
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' &&
+    ($_POST['action'] ?? '') === 'update_session') {
+
+    $index = (int)($_POST['index'] ?? -1);
+
+    $fields = ['nama', 'no_pendaftaran', 'kelas', 'no_telefon'];
+    $valid = true;
+
+    foreach ($fields as $field) {
+        if (trim($_POST[$field] ?? '') === '') {
+            $valid = false;
+        }
+    }
+
+    if ($valid && isset($_SESSION['applications'][$index])) {
+
+        foreach ($fields as $field) {
+            $_SESSION['applications'][$index][$field] =
+                trim($_POST[$field]);
+        }
+
+        header("Location: index.php?view=session&updated=1");
+        exit();
+
+    } else {
+        $message = "Please fill in all fields.";
+    }
+}
+
+// ===============================
+// UPDATE COOKIES
+// ===============================
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' &&
+    ($_POST['action'] ?? '') === 'update_cookies') {
+
+    $index = (int)($_POST['index'] ?? -1);
+
+    $applications = json_decode($_COOKIE['applications'] ?? '[]', true);
+
+    if (!is_array($applications)) {
+        $applications = [];
+    }
+
+    $fields = ['nama', 'no_pendaftaran', 'kelas', 'no_telefon'];
+    $valid = true;
+
+    foreach ($fields as $field) {
+        if (trim($_POST[$field] ?? '') === '') {
+            $valid = false;
+        }
+    }
+
+    if ($valid && isset($applications[$index])) {
+
+        foreach ($fields as $field) {
+            $applications[$index][$field] = trim($_POST[$field]);
+        }
+
+        $cookieData = json_encode($applications);
+
+        if (strlen($cookieData) <= 3500) {
+
+            setcookie(
+                'applications',
+                $cookieData,
+                time() + 3600,
+                "/"
+            );
+
+            header("Location: index.php?view=cookies&updated=1");
+            exit();
+
+        } else {
+            $message = "Cookie storage limit exceeded.";
+        }
+
+    } else {
+        $message = "Please fill in all fields.";
+    }
+}
+
+?>
+
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Student Leave Application</title>
 
-    <!-- Bootstrap CSS -->
-    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.1/css/bootstrap.min.css">
+    <meta charset="UTF-8">
+
+    <title>Student Leave Application System</title>
+
+    <link rel="stylesheet"
+    href="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.1/css/bootstrap.min.css">
+
 </head>
 
 <body>
 
 <div class="container">
 
-    <div class="row">
-        <div class="col-md-8 col-md-offset-2">
+    <h2 class="text-center">
+        Student Leave Application System
+    </h2>
 
-            <div class="panel panel-primary">
+    <hr>
 
-                <div class="panel-heading text-center">
-                    <h3>Student Leave Application Form</h3>
-                </div>
+    <!-- NAVIGATION -->
 
-                <div class="panel-body">
+    <div class="text-center">
 
-                    <form action="proses.php" method="POST" id="leaveForm" novalidate>
+        <a href="index.php?view=session"
+        class="btn btn-primary">Session</a>
 
-                        <!-- Full Name -->
-                        <div class="form-group">
-                            <label>Full Name</label>
-                            <input type="text" name="nama" id="nama" class="form-control">
-                            <span class="help-block" id="namaError" style="color: red;"></span>
-                        </div>
+        <a href="index.php?view=cookies"
+        class="btn btn-success">Cookies</a>
 
-                        <!-- Registration Number -->
-                        <div class="form-group">
-                            <label>Registration Number</label>
-                            <input type="text" name="no_pendaftaran" id="no_pendaftaran" class="form-control">
-                            <span class="help-block" id="pendaftaranError" style="color: red;"></span>
-                        </div>
+        <a href="index.php?view=mysql"
+        class="btn btn-info">MySQL</a>
 
-                        <!-- Class -->
-                        <div class="form-group">
-                            <label>Class</label>
-                            <input type="text" name="kelas" id="kelas" class="form-control">
-                            <span class="help-block" id="kelasError" style="color: red;"></span>
-                        </div>
+        <a href="index.php"
+        class="btn btn-default">Home</a>
 
-                        <!-- Phone Number -->
-                        <div class="form-group">
-                            <label>Phone Number</label>
-                            <input type="text" name="no_telefon" id="no_telefon" class="form-control">
-                            <span class="help-block" id="telefonError" style="color: red;"></span>
-                        </div>
-
-                        <!-- Type of Leave -->
-                        <div class="form-group">
-                            <label>Type of Leave</label>
-
-                            <select name="jenis_cuti" id="jenis_cuti" class="form-control">
-                                <option value="">-- Select Leave Type --</option>
-                                <option value="Medical Leave">Medical Leave</option>
-                                <option value="Emergency Leave">Emergency Leave</option>
-                                <option value="Personal Leave">Personal Leave</option>
-                                <option value="Family Matters">Family Matters</option>
-                                <option value="Other">Other</option>
-                            </select>
-
-                            <span class="help-block" id="cutiError" style="color: red;"></span>
-                        </div>
-
-                        <!-- Start Date -->
-                        <div class="form-group">
-                            <label>Start Date</label>
-                            <input type="date" name="tarikh_mula" id="tarikh_mula" class="form-control">
-                            <span class="help-block" id="mulaError" style="color: red;"></span>
-                        </div>
-
-                        <!-- End Date -->
-                        <div class="form-group">
-                            <label>End Date</label>
-                            <input type="date" name="tarikh_tamat" id="tarikh_tamat" class="form-control">
-                            <span class="help-block" id="tamatError" style="color: red;"></span>
-                        </div>
-
-                        <!-- Reason -->
-                        <div class="form-group">
-                            <label>Reason for Leave</label>
-                            <textarea name="sebab_cuti" id="sebab_cuti" class="form-control" rows="4"></textarea>
-                            <span class="help-block" id="sebabError" style="color: red;"></span>
-                        </div>
-
-                        <!-- Declaration -->
-                        <div class="form-group">
-
-                            <div class="checkbox">
-                                <label>
-                                    <input type="checkbox" name="declaration" id="declaration" value="Yes">
-                                    I hereby declare that all information provided is true and correct.
-                                </label>
-                            </div>
-
-                            <span class="help-block" id="declarationError" style="color: red;"></span>
-
-                        </div>
-
-                        <br>
-
-                        <!-- Submit Button -->
-                        <button type="submit" class="btn btn-primary btn-block">
-                            Submit Application
-                        </button>
-
-                        <!-- Reset Button -->
-                        <button type="reset" class="btn btn-default btn-block">
-                            Reset Form
-                        </button>
-
-                    </form>
-
-                </div>
-            </div>
-
-        </div>
     </div>
 
+    <hr>
+
+
+    <!-- ================= HOME ================= -->
+
+    <?php if ($view === 'form'): ?>
+
+        <h3>Leave Application Form</h3>
+
+        <form action="proses.php" method="POST">
+
+            <div class="form-group">
+                <label>Full Name</label>
+                <input type="text" name="nama"
+                class="form-control" required>
+            </div>
+
+            <div class="form-group">
+                <label>Registration Number</label>
+                <input type="text" name="no_pendaftaran"
+                class="form-control" required>
+            </div>
+
+            <div class="form-group">
+                <label>Class</label>
+                <input type="text" name="kelas"
+                class="form-control" required>
+            </div>
+
+            <div class="form-group">
+                <label>Phone Number</label>
+                <input type="text" name="no_telefon"
+                class="form-control" required>
+            </div>
+
+            <div class="form-group">
+                <label>Leave Type</label>
+
+                <select name="jenis_cuti"
+                class="form-control" required>
+
+                    <option value="">-- Select Leave Type --</option>
+                    <option value="Medical Leave">Medical Leave</option>
+                    <option value="Emergency Leave">Emergency Leave</option>
+                    <option value="Personal Leave">Personal Leave</option>
+                    <option value="Family Matters">Family Matters</option>
+                    <option value="Other">Other</option>
+
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Start Date</label>
+                <input type="date" name="tarikh_mula"
+                class="form-control" required>
+            </div>
+
+            <div class="form-group">
+                <label>End Date</label>
+                <input type="date" name="tarikh_tamat"
+                class="form-control" required>
+            </div>
+
+            <div class="form-group">
+                <label>Reason for Leave</label>
+                <textarea name="sebab_cuti"
+                class="form-control" rows="4" required></textarea>
+            </div>
+
+            <div class="checkbox">
+                <label>
+                    <input type="checkbox"
+                    name="declaration"
+                    value="Yes" required>
+
+                    I confirm that the information provided is correct.
+                </label>
+            </div>
+
+            <button type="submit" class="btn btn-primary">
+                Submit Application
+            </button>
+
+            <button type="reset" class="btn btn-default">
+                Reset
+            </button>
+
+        </form>
+
+
+    <!-- ================= SESSION ================= -->
+
+    <?php elseif ($view === 'session'): ?>
+
+        <h3>Session Data</h3>
+
+        <p>Session data will be removed when the session ends.</p>
+
+        <?php if (isset($_GET['updated'])): ?>
+
+            <div class="alert alert-success">
+                Session data updated successfully!
+            </div>
+
+        <?php endif; ?>
+
+        <?php if ($message): ?>
+
+            <div class="alert alert-danger">
+                <?php echo clean($message); ?>
+            </div>
+
+        <?php endif; ?>
+
+        <?php
+
+        $applications = $_SESSION['applications'] ?? [];
+
+        ?>
+
+        <?php if (!empty($applications)): ?>
+
+            <?php foreach ($applications as $i => $app): ?>
+
+                <h4>Application <?php echo $i + 1; ?></h4>
+
+                <form method="POST"
+                action="index.php?view=session">
+
+                    <input type="hidden"
+                    name="action"
+                    value="update_session">
+
+                    <input type="hidden"
+                    name="index"
+                    value="<?php echo $i; ?>">
+
+                    <div class="form-group">
+                        <label>Full Name</label>
+
+                        <input type="text"
+                        name="nama"
+                        class="form-control"
+                        value="<?php echo clean($app['nama']); ?>"
+                        required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Registration Number</label>
+
+                        <input type="text"
+                        name="no_pendaftaran"
+                        class="form-control"
+                        value="<?php echo clean($app['no_pendaftaran']); ?>"
+                        required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Class</label>
+
+                        <input type="text"
+                        name="kelas"
+                        class="form-control"
+                        value="<?php echo clean($app['kelas']); ?>"
+                        required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Phone Number</label>
+
+                        <input type="text"
+                        name="no_telefon"
+                        class="form-control"
+                        value="<?php echo clean($app['no_telefon']); ?>"
+                        required>
+                    </div>
+
+                    <p>
+                        <strong>Leave Type:</strong>
+                        <?php echo clean($app['jenis_cuti']); ?>
+                    </p>
+
+                    <p>
+                        <strong>Start Date:</strong>
+                        <?php echo clean($app['tarikh_mula']); ?>
+                    </p>
+
+                    <p>
+                        <strong>End Date:</strong>
+                        <?php echo clean($app['tarikh_tamat']); ?>
+                    </p>
+
+                    <p>
+                        <strong>Reason:</strong>
+                        <?php echo clean($app['sebab_cuti']); ?>
+                    </p>
+
+                    <button type="submit"
+                    class="btn btn-primary">
+                        Update Session
+                    </button>
+
+                </form>
+
+                <hr>
+
+            <?php endforeach; ?>
+
+        <?php else: ?>
+
+            <div class="alert alert-warning">
+                No session data available.
+                Please submit an application first.
+            </div>
+
+        <?php endif; ?>
+
+
+    <!-- ================= COOKIES ================= -->
+
+    <?php elseif ($view === 'cookies'): ?>
+
+        <h3>Cookies Data</h3>
+
+        <p>Cookies data will expire after 1 hour.</p>
+
+        <?php if (isset($_GET['updated'])): ?>
+
+            <div class="alert alert-success">
+                Cookies data updated successfully!
+            </div>
+
+        <?php endif; ?>
+
+        <?php if ($message): ?>
+
+            <div class="alert alert-danger">
+                <?php echo clean($message); ?>
+            </div>
+
+        <?php endif; ?>
+
+        <?php
+
+        $applications = json_decode(
+            $_COOKIE['applications'] ?? '[]',
+            true
+        );
+
+        if (!is_array($applications)) {
+            $applications = [];
+        }
+
+        ?>
+
+        <?php if (!empty($applications)): ?>
+
+            <?php foreach ($applications as $i => $app): ?>
+
+                <h4>Application <?php echo $i + 1; ?></h4>
+
+                <form method="POST"
+                action="index.php?view=cookies">
+
+                    <input type="hidden"
+                    name="action"
+                    value="update_cookies">
+
+                    <input type="hidden"
+                    name="index"
+                    value="<?php echo $i; ?>">
+
+                    <div class="form-group">
+                        <label>Full Name</label>
+
+                        <input type="text"
+                        name="nama"
+                        class="form-control"
+                        value="<?php echo clean($app['nama']); ?>"
+                        required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Registration Number</label>
+
+                        <input type="text"
+                        name="no_pendaftaran"
+                        class="form-control"
+                        value="<?php echo clean($app['no_pendaftaran']); ?>"
+                        required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Class</label>
+
+                        <input type="text"
+                        name="kelas"
+                        class="form-control"
+                        value="<?php echo clean($app['kelas']); ?>"
+                        required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Phone Number</label>
+
+                        <input type="text"
+                        name="no_telefon"
+                        class="form-control"
+                        value="<?php echo clean($app['no_telefon']); ?>"
+                        required>
+                    </div>
+
+                    <p>
+                        <strong>Leave Type:</strong>
+                        <?php echo clean($app['jenis_cuti']); ?>
+                    </p>
+
+                    <p>
+                        <strong>Start Date:</strong>
+                        <?php echo clean($app['tarikh_mula']); ?>
+                    </p>
+
+                    <p>
+                        <strong>End Date:</strong>
+                        <?php echo clean($app['tarikh_tamat']); ?>
+                    </p>
+
+                    <p>
+                        <strong>Reason:</strong>
+                        <?php echo clean($app['sebab_cuti']); ?>
+                    </p>
+
+                    <button type="submit"
+                    class="btn btn-success">
+                        Update Cookies
+                    </button>
+
+                </form>
+
+                <hr>
+
+            <?php endforeach; ?>
+
+        <?php else: ?>
+
+            <div class="alert alert-warning">
+                No cookies data available.
+                Please submit an application first.
+            </div>
+
+        <?php endif; ?>
+
+
+    <!-- ================= MYSQL ================= -->
+
+    <?php elseif ($view === 'mysql'): ?>
+
+        <h3>MySQL Database Records</h3>
+
+        <?php
+
+        $conn = new mysqli(
+            "localhost",
+            "root",
+            "",
+            "db_permohonan_cuti"
+        );
+
+        if ($conn->connect_error) {
+            die("Database connection failed: " .
+            $conn->connect_error);
+        }
+
+        $result = $conn->query(
+            "SELECT * FROM permohonan ORDER BY id DESC"
+        );
+
+        ?>
+
+        <?php if ($result && $result->num_rows > 0): ?>
+
+            <div class="table-responsive">
+
+                <table class="table table-bordered table-striped">
+
+                    <thead>
+
+                        <tr>
+                            <th>ID</th>
+                            <th>Name</th>
+                            <th>Registration No.</th>
+                            <th>Class</th>
+                            <th>Phone</th>
+                            <th>Leave Type</th>
+                            <th>Start Date</th>
+                            <th>End Date</th>
+                            <th>Reason</th>
+                        </tr>
+
+                    </thead>
+
+                    <tbody>
+
+                        <?php while ($row = $result->fetch_assoc()): ?>
+
+                            <tr>
+
+                                <td><?php echo clean($row['id']); ?></td>
+
+                                <td><?php echo clean($row['nama']); ?></td>
+
+                                <td><?php echo clean($row['no_pendaftaran']); ?></td>
+
+                                <td><?php echo clean($row['kelas']); ?></td>
+
+                                <td><?php echo clean($row['no_telefon']); ?></td>
+
+                                <td><?php echo clean($row['jenis_cuti']); ?></td>
+
+                                <td><?php echo clean($row['tarikh_mula']); ?></td>
+
+                                <td><?php echo clean($row['tarikh_tamat']); ?></td>
+
+                                <td><?php echo clean($row['sebab_cuti']); ?></td>
+
+                            </tr>
+
+                        <?php endwhile; ?>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        <?php else: ?>
+
+            <div class="alert alert-warning">
+                No records found in the database.
+            </div>
+
+        <?php endif; ?>
+
+        <?php $conn->close(); ?>
+
+    <?php endif; ?>
+
 </div>
-
-
-<!-- JavaScript Validation -->
-<script>
-
-document.getElementById("leaveForm").addEventListener("submit", function(event) {
-
-    let valid = true;
-
-    // Get form values
-    let nama = document.getElementById("nama").value.trim();
-    let pendaftaran = document.getElementById("no_pendaftaran").value.trim();
-    let kelas = document.getElementById("kelas").value.trim();
-    let telefon = document.getElementById("no_telefon").value.trim();
-    let cuti = document.getElementById("jenis_cuti").value;
-    let mula = document.getElementById("tarikh_mula").value;
-    let tamat = document.getElementById("tarikh_tamat").value;
-    let sebab = document.getElementById("sebab_cuti").value.trim();
-    let declaration = document.getElementById("declaration").checked;
-
-    // Clear previous errors
-    document.querySelectorAll(".help-block").forEach(function(error) {
-        error.innerHTML = "";
-    });
-
-    // Full Name
-    if (nama === "") {
-        document.getElementById("namaError").innerHTML =
-            "Please enter your full name.";
-        valid = false;
-    }
-
-    // Registration Number
-    if (pendaftaran === "") {
-        document.getElementById("pendaftaranError").innerHTML =
-            "Please enter your registration number.";
-        valid = false;
-    }
-
-    // Class
-    if (kelas === "") {
-        document.getElementById("kelasError").innerHTML =
-            "Please enter your class.";
-        valid = false;
-    }
-
-    // Phone Number
-    if (telefon === "") {
-        document.getElementById("telefonError").innerHTML =
-            "Please enter your phone number.";
-        valid = false;
-    }
-
-    // Type of Leave
-    if (cuti === "") {
-        document.getElementById("cutiError").innerHTML =
-            "Please select your leave type.";
-        valid = false;
-    }
-
-    // Start Date
-    if (mula === "") {
-        document.getElementById("mulaError").innerHTML =
-            "Please select the start date.";
-        valid = false;
-    }
-
-    // End Date
-    if (tamat === "") {
-        document.getElementById("tamatError").innerHTML =
-            "Please select the end date.";
-        valid = false;
-    }
-
-    // Check date range
-    if (mula !== "" && tamat !== "" && mula > tamat) {
-        document.getElementById("tamatError").innerHTML =
-            "End date cannot be earlier than start date.";
-        valid = false;
-    }
-
-    // Reason for Leave
-    if (sebab === "") {
-        document.getElementById("sebabError").innerHTML =
-            "Please provide your reason for leave.";
-        valid = false;
-    }
-
-    // Declaration
-    if (!declaration) {
-        document.getElementById("declarationError").innerHTML =
-            "Please confirm your declaration.";
-        valid = false;
-    }
-
-    // Prevent submission if invalid
-    if (!valid) {
-        event.preventDefault();
-    }
-
-});
-
-
-// Clear errors when user types
-document.getElementById("leaveForm").addEventListener("input", function(event) {
-
-    let errorId = {
-        nama: "namaError",
-        no_pendaftaran: "pendaftaranError",
-        kelas: "kelasError",
-        no_telefon: "telefonError",
-        tarikh_mula: "mulaError",
-        tarikh_tamat: "tamatError",
-        sebab_cuti: "sebabError"
-    };
-
-    if (errorId[event.target.name]) {
-        document.getElementById(errorId[event.target.name]).innerHTML = "";
-    }
-
-});
-
-
-// Clear leave type error
-document.getElementById("jenis_cuti").addEventListener("change", function() {
-    document.getElementById("cutiError").innerHTML = "";
-});
-
-
-// Clear declaration error
-document.getElementById("declaration").addEventListener("change", function() {
-    document.getElementById("declarationError").innerHTML = "";
-});
-
-
-// Reset form
-document.getElementById("leaveForm").addEventListener("reset", function() {
-
-    setTimeout(function() {
-
-        document.querySelectorAll(".help-block").forEach(function(error) {
-            error.innerHTML = "";
-        });
-
-    }, 0);
-
-});
-
-</script>
 
 </body>
 </html>

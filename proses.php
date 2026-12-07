@@ -1,292 +1,148 @@
 <?php
 
+// SESSION SETTINGS
+session_set_cookie_params(0, "/");
 session_start();
 
-// Database connection
-$servername = "localhost";
-$username = "root";
-$password = "";
-$dbname = "db_permohonan_cuti";
-
-$conn = new mysqli($servername, $username, $password, $dbname);
+// DATABASE CONNECTION
+$conn = new mysqli(
+    "localhost",
+    "root",
+    "",
+    "db_permohonan_cuti"
+);
 
 if ($conn->connect_error) {
-    die("Database connection failed: " . $conn->connect_error);
+    die("Database connection failed: " .
+    $conn->connect_error);
 }
 
-$conn->set_charset("utf8mb4");
+// GET FORM DATA
+$nama = trim($_POST['nama'] ?? '');
+$no_pendaftaran = trim($_POST['no_pendaftaran'] ?? '');
+$kelas = trim($_POST['kelas'] ?? '');
+$no_telefon = trim($_POST['no_telefon'] ?? '');
+$jenis_cuti = trim($_POST['jenis_cuti'] ?? '');
+$tarikh_mula = $_POST['tarikh_mula'] ?? '';
+$tarikh_tamat = $_POST['tarikh_tamat'] ?? '';
+$sebab_cuti = trim($_POST['sebab_cuti'] ?? '');
+$declaration = $_POST['declaration'] ?? '';
 
+// ALLOWED LEAVE TYPES
+$allowed_leave = [
+    'Medical Leave',
+    'Emergency Leave',
+    'Personal Leave',
+    'Family Matters',
+    'Other'
+];
 
-// Check form submission
-if ($_SERVER["REQUEST_METHOD"] == "POST") {
+// VALIDATION
+if (
+    $nama === '' ||
+    $no_pendaftaran === '' ||
+    $kelas === '' ||
+    $no_telefon === '' ||
+    !in_array($jenis_cuti, $allowed_leave, true) ||
+    $tarikh_mula === '' ||
+    $tarikh_tamat === '' ||
+    $sebab_cuti === '' ||
+    $declaration !== 'Yes'
+) {
+    die("Please complete all required fields.");
+}
 
-    // Get form data
-    $nama = trim($_POST['nama'] ?? '');
-    $no_pendaftaran = trim($_POST['no_pendaftaran'] ?? '');
-    $kelas = trim($_POST['kelas'] ?? '');
-    $no_telefon = trim($_POST['no_telefon'] ?? '');
-    $jenis_cuti = $_POST['jenis_cuti'] ?? '';
-    $tarikh_mula = $_POST['tarikh_mula'] ?? '';
-    $tarikh_tamat = $_POST['tarikh_tamat'] ?? '';
-    $sebab_cuti = trim($_POST['sebab_cuti'] ?? '');
-    $declaration = $_POST['declaration'] ?? '';
+// CHECK DATE
+if ($tarikh_mula > $tarikh_tamat) {
+    die("End date cannot be earlier than start date.");
+}
 
-    // Allowed leave types
-    $jenis_dibenarkan = [
-        "Medical Leave",
-        "Emergency Leave",
-        "Personal Leave",
-        "Family Matters",
-        "Other"
+// INSERT INTO MYSQL
+$stmt = $conn->prepare(
+    "INSERT INTO permohonan
+    (nama, no_pendaftaran, kelas, no_telefon,
+    jenis_cuti, tarikh_mula, tarikh_tamat, sebab_cuti)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+);
+
+$stmt->bind_param(
+    "ssssssss",
+    $nama,
+    $no_pendaftaran,
+    $kelas,
+    $no_telefon,
+    $jenis_cuti,
+    $tarikh_mula,
+    $tarikh_tamat,
+    $sebab_cuti
+);
+
+// EXECUTE QUERY
+if ($stmt->execute()) {
+
+    // APPLICATION DATA
+    $application = [
+        'nama' => $nama,
+        'no_pendaftaran' => $no_pendaftaran,
+        'kelas' => $kelas,
+        'no_telefon' => $no_telefon,
+        'jenis_cuti' => $jenis_cuti,
+        'tarikh_mula' => $tarikh_mula,
+        'tarikh_tamat' => $tarikh_tamat,
+        'sebab_cuti' => $sebab_cuti
     ];
 
-    // Validate dates
-    $mula = DateTime::createFromFormat('Y-m-d', $tarikh_mula);
-    $tamat = DateTime::createFromFormat('Y-m-d', $tarikh_tamat);
+    // =========================
+    // SAVE DATA IN SESSION
+    // =========================
 
-    $tarikh_sah = (
-        $mula &&
-        $tamat &&
-        $mula->format('Y-m-d') === $tarikh_mula &&
-        $tamat->format('Y-m-d') === $tarikh_tamat
+    if (!isset($_SESSION['applications'])) {
+        $_SESSION['applications'] = [];
+    }
+
+    $_SESSION['applications'][] = $application;
+
+
+    // =========================
+    // SAVE DATA IN COOKIES
+    // =========================
+
+    $applications = json_decode(
+        $_COOKIE['applications'] ?? '[]',
+        true
     );
 
-    // Validate form
-    if (
-        $nama == "" ||
-        $no_pendaftaran == "" ||
-        $kelas == "" ||
-        $no_telefon == "" ||
-        !in_array($jenis_cuti, $jenis_dibenarkan, true) ||
-        !$tarikh_sah ||
-        $tarikh_mula > $tarikh_tamat ||
-        $sebab_cuti == "" ||
-        $declaration != "Yes"
-    ) {
-        die("
-            <h2 style='color:red; text-align:center;'>
-                Invalid Application!
-            </h2>
-            <p style='text-align:center;'>
-                Please check your information.
-            </p>
-            <center>
-                <a href='index.php'>Back to Application Form</a>
-            </center>
-        ");
+    if (!is_array($applications)) {
+        $applications = [];
     }
 
+    $applications[] = $application;
 
-    // ==================================
-    // 1. SESSION
-    // ==================================
+    $cookieData = json_encode($applications);
 
-    $_SESSION['nama'] = $nama;
-    $_SESSION['no_pendaftaran'] = $no_pendaftaran;
-    $_SESSION['kelas'] = $kelas;
-    $_SESSION['no_telefon'] = $no_telefon;
+    // COOKIE EXPIRY: 1 HOUR
+    if (strlen($cookieData) <= 3500) {
 
-
-    // ==================================
-    // 2. COOKIES
-    // ==================================
-
-    setcookie("nama", $nama, time() + 3600, "/");
-    setcookie("no_pendaftaran", $no_pendaftaran, time() + 3600, "/");
-    setcookie("kelas", $kelas, time() + 3600, "/");
-    setcookie("no_telefon", $no_telefon, time() + 3600, "/");
-
-
-    // ==================================
-    // 3. MYSQL DATABASE
-    // ==================================
-
-    $sql = "INSERT INTO permohonan
-    (
-        nama,
-        no_pendaftaran,
-        kelas,
-        no_telefon,
-        jenis_cuti,
-        tarikh_mula,
-        tarikh_tamat,
-        sebab_cuti
-    )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
-
-    $stmt = $conn->prepare($sql);
-
-    if (!$stmt) {
-        die("SQL Error: " . $conn->error);
-    }
-
-    $stmt->bind_param(
-        "ssssssss",
-        $nama,
-        $no_pendaftaran,
-        $kelas,
-        $no_telefon,
-        $jenis_cuti,
-        $tarikh_mula,
-        $tarikh_tamat,
-        $sebab_cuti
-    );
-
-
-    // Execute query
-    if ($stmt->execute()) {
-
-        // Redirect to display saved information
-        $stmt->close();
-        $conn->close();
-
-        header("Location: proses.php?success=1");
-        exit();
-
-    } else {
-
-        echo "Error: " . $stmt->error;
+        setcookie(
+            'applications',
+            $cookieData,
+            time() + 3600,
+            "/"
+        );
 
     }
 
-    $stmt->close();
-    $conn->close();
+    // REDIRECT
+    header("Location: index.php?view=session&success=1");
+    exit();
 
-} 
+} else {
 
-
-// ==================================
-// DISPLAY SESSION AND COOKIES
-// ==================================
-
-elseif (isset($_GET['success'])) {
-
-?>
-
-<!DOCTYPE html>
-<html lang="en">
-
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Application Successful</title>
-
-    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.1/css/bootstrap.min.css">
-
-</head>
-
-<body>
-
-<div class="container">
-
-    <div class="row">
-
-        <div class="col-md-8 col-md-offset-2">
-
-            <div class="panel panel-success">
-
-                <div class="panel-heading text-center">
-                    <h3>Application Submitted Successfully!</h3>
-                </div>
-
-                <div class="panel-body">
-
-                    <p class="text-center">
-                        Your leave application has been recorded successfully.
-                    </p>
-
-                    <hr>
-
-                    <!-- SESSION INFORMATION -->
-
-                    <h3>Session Information</h3>
-
-                    <?php
-
-                    if (isset($_SESSION['nama'])) {
-
-                        echo "Name: " . htmlspecialchars($_SESSION['nama']) . "<br>";
-                        echo "Registration Number: " . htmlspecialchars($_SESSION['no_pendaftaran']) . "<br>";
-                        echo "Class: " . htmlspecialchars($_SESSION['kelas']) . "<br>";
-                        echo "Phone Number: " . htmlspecialchars($_SESSION['no_telefon']) . "<br>";
-
-                    }
-
-                    ?>
-
-                    <hr>
-
-                    <!-- COOKIES INFORMATION -->
-
-                    <h3>Cookies Information</h3>
-
-                    <?php
-
-                    if (isset($_COOKIE['nama'])) {
-
-                        echo "Name: " . htmlspecialchars($_COOKIE['nama']) . "<br>";
-                        echo "Registration Number: " . htmlspecialchars($_COOKIE['no_pendaftaran']) . "<br>";
-                        echo "Class: " . htmlspecialchars($_COOKIE['kelas']) . "<br>";
-                        echo "Phone Number: " . htmlspecialchars($_COOKIE['no_telefon']) . "<br>";
-
-                        echo "<br><p class='text-success'>Cookies saved for 1 hour.</p>";
-
-                    } else {
-
-                        echo "<p class='text-danger'>Cookies are not available.</p>";
-
-                    }
-
-                    ?>
-
-                    <hr>
-
-                    <!-- MYSQL INFORMATION -->
-
-                    <h3>MySQL Database</h3>
-
-                    <p class="text-success">
-                        Your application data has been successfully saved in MySQL.
-                    </p>
-
-                    <p>
-                        Database: db_permohonan_cuti
-                        <br>
-                        Table: permohonan
-                    </p>
-
-                    <hr>
-
-                    <div class="text-center">
-
-                        <a href="index.php" class="btn btn-primary">
-                            Back to Application Form
-                        </a>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-        </div>
-
-    </div>
-
-</div>
-
-</body>
-</html>
-
-<?php
+    echo "Error: " . $stmt->error;
 
 }
 
-else {
-
-    echo "Invalid request. Please submit the application form.";
-
-}
+$stmt->close();
+$conn->close();
 
 ?>
